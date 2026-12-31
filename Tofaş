@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Modifiyeli Şahin 3D - Park Etme</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body {
+    margin: 0; padding: 0; overflow: hidden;
+    background: #1a1d20;
+    font-family: system-ui, -apple-system, sans-serif;
+    touch-action: none;
+  }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #hud {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: center;
+    z-index: 10; pointer-events: none; color: #fff; font-weight: 800; font-size: 13px;
+  }
+  .badge {
+    background: rgba(0,0,0,0.65); padding: 7px 12px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.2); backdrop-filter: blur(4px);
+    pointer-events: auto;
+  }
+  #btn-mod { background: #e67700; border-color: #ffd43b; cursor: pointer; }
+
+  #status-bar {
+    position: absolute; top: 56px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.75); color: #ffd43b; padding: 6px 16px;
+    border-radius: 999px; font-weight: 800; font-size: 13px;
+    display: none; z-index: 15; white-space: nowrap;
+  }
+
+  /* Kontroller */
+  #steer-pad {
+    position: absolute; bottom: 24px; left: 18px;
+    display: flex; gap: 12px; z-index: 20;
+  }
+  #pedal-pad {
+    position: absolute; bottom: 24px; right: 18px;
+    display: flex; gap: 12px; align-items: flex-end; z-index: 20;
+  }
+  .ctrl-btn {
+    width: 72px; height: 72px; border-radius: 16px;
+    background: rgba(255,255,255,0.18); border: 2px solid rgba(255,255,255,0.45);
+    color: #fff; font-size: 26px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(4px);
+  }
+  .ctrl-btn:active { background: rgba(255,255,255,0.45); transform: scale(0.95); }
+  #btn-gas {
+    width: 70px; height: 112px; background: rgba(64, 192, 87, 0.35);
+    border-color: #51cf66; font-size: 14px;
+  }
+  #btn-brake {
+    width: 70px; height: 78px; background: rgba(250, 82, 82, 0.35);
+    border-color: #ff6b6b; font-size: 13px;
+  }
+
+  /* Garaj / Modifiye Modalı */
+  .modal {
+    position: absolute; inset: 0; background: rgba(15, 18, 22, 0.88);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 30; color: #fff; padding: 20px; text-align: center;
+    backdrop-filter: blur(6px);
+  }
+  .modal h2 { color: #ffd43b; margin: 0 0 12px; }
+  .mod-row { margin: 10px 0; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .color-dot {
+    width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; cursor: pointer;
+  }
+  .opt-btn {
+    background: #343a40; color: #fff; border: 1px solid #868e96;
+    padding: 8px 14px; border-radius: 8px; font-weight: 700; cursor: pointer;
+  }
+  .opt-btn.active { background: #f59f00; color: #111; border-color: #ffe066; }
+  .btn-main {
+    background: #40c057; color: #fff; border: none; padding: 12px 28px;
+    border-radius: 10px; font-size: 16px; font-weight: 800; margin-top: 14px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="badge" id="btn-mod" onclick="toggleMod()">🔧 Modifiye</div>
+  <div class="badge">🅿️ Bölüm <span id="lvl-num">1</span> | Hasar: <span id="hits">0</span>/3</div>
+</div>
+<div id="status-bar"></div>
+
+<div id="steer-pad">
+  <div class="ctrl-btn" id="btn-left">◀</div>
+  <div class="ctrl-btn" id="btn-right">▶</div>
+</div>
+<div id="pedal-pad">
+  <div class="ctrl-btn" id="btn-brake">FREN<br>GERİ</div>
+  <div class="ctrl-btn" id="btn-gas">GAZ</div>
+</div>
+
+<!-- Modifiye Garajı -->
+<div id="mod-modal" class="modal">
+  <h2>🔧 ŞAHİN GARAJ</h2>
+  <p style="font-size:13px;color:#adb5bd;margin:0 0 6px;">Araba Rengi</p>
+  <div class="mod-row">
+    <div class="color-dot" style="background:#f8f9fa" onclick="setCarColor(0xf8f9fa)"></div>
+    <div class="color-dot" style="background:#e03131" onclick="setCarColor(0xe03131)"></div>
+    <div class="color-dot" style="background:#181a1b" onclick="setCarColor(0x181a1b)"></div>
+    <div class="color-dot" style="background:#1971c2" onclick="setCarColor(0x1971c2)"></div>
+    <div class="color-dot" style="background:#f59f00" onclick="setCarColor(0xf59f00)"></div>
+    <div class="color-dot" style="background:#2f9e44" onclick="setCarColor(0x2f9e44)"></div>
+  </div>
+  <p style="font-size:13px;color:#adb5bd;margin:10px 0 6px;">Basıklık (Air Süspansiyon)</p>
+  <div class="mod-row">
+    <button class="opt-btn" onclick="setLowered(0, this)">Normal</button>
+    <button class="opt-btn active" onclick="setLowered(0.12, this)">Basık</button>
+    <button class="opt-btn" onclick="setLowered(0.22, this)">Dip Basık</button>
+  </div>
+  <div class="mod-row">
+    <button class="opt-btn active" id="btn-spoiler" onclick="toggleSpoiler()">Spoiler: AÇIK</button>
+  </div>
+  <button class="btn-main" onclick="toggleMod()">Oyuna Dön</button>
+</div>
+
+<!-- Bölüm Sonu / Kaza -->
+<div id="end-modal" class="modal">
+  <h2 id="end-title">PARK BAŞARILI! 🅿️</h2>
+  <p id="end-desc">Mükemmel yanaştın.</p>
+  <button class="btn-main" id="end-btn" onclick="restartOrNext()">Devam Et</button>
+</div>
+
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script>
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2b3035);
+scene.fog = new THREE.Fog(0x2b3035, 30, 80);
+
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 150);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x343a40, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+sun.position.set(15, 25, 15);
+sun.castShadow = true;
+scene.add(sun);
+
+// Asfalt Zemin
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(80, 80),
+  new THREE.MeshStandardMaterial({ color: 0x3d4349, roughness: 0.95 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Park Çizgileri
+const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+for (let i = -18; i <= 18; i += 6) {
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 6), lineMat);
+  line.rotation.x = -Math.PI / 2;
+  line.position.set(i, 0.02, -12);
+  scene.add(line);
+}
+
+// 3D Modifiyeli Şahin
+const car = new THREE.Group();
+const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf8f9fa, metalness: 0.35, roughness: 0.3 });
+const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.65, 4.1), bodyMat);
+bodyMesh.position.y = 0.62; bodyMesh.castShadow = true;
+car.add(bodyMesh);
+
+const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.58, 2.0), bodyMat);
+cabin.position.set(0, 1.18, -0.1); cabin.castShadow = true;
+car.add(cabin);
+
+// Camlar (Siyah film)
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.1, metalness: 0.8 });
+const windFront = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.45, 0.08), glassMat);
+windFront.position.set(0, 1.18, 0.92);
+const windBack = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.45, 0.08), glassMat);
+windBack.position.set(0, 1.18, -1.12);
+car.add(windFront, windBack);
+
+// Farlar & Stoplar
+const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3bf });
+const hl1 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, 0.1), headMat); hl1.position.set(-0.62, 0.65, 2.06);
+const hl2 = hl1.clone(); hl2.position.x = 0.62;
+const tailMat = new THREE.MeshBasicMaterial({ color: 0xe03131 });
+const tl1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.1), tailMat); tl1.position.set(-0.62, 0.65, -2.06);
+const tl2 = tl1.clone(); tl2.position.x = 0.62;
+car.add(hl1, hl2, tl1, tl2);
+
+// Spoiler (Modifiye Kanat)
+const spoiler = new THREE.Group();
+const wing = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.08, 0.35), new THREE.MeshStandardMaterial({ color: 0x181a1b }));
+wing.position.set(0, 1.12, -1.85);
+const legL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.2), new THREE.MeshStandardMaterial({ color: 0x181a1b }));
+legL.position.set(-0.6, 1.0, -1.85);
+const legR = legL.clone(); legR.position.x = 0.6;
+spoiler.add(wing, legL, legR);
+car.add(spoiler);
+
+// Tekerlekler (Çelik jant görünümlü)
+const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 14);
+const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+const wheelPos = [[-0.95, 0.36, 1.25], [0.95, 0.36, 1.25], [-0.95, 0.36, -1.25], [0.95, 0.36, -1.25]];
+wheelPos.forEach(p => {
+  const w = new THREE.Mesh(wheelGeo, wheelMat);
+  w.rotation.z = Math.PI / 2;
+  w.position.set(p[0], p[1], p[2]);
+  car.add(w);
+});
+
+scene.add(car);
+
+// Modifiye Fonksiyonları
+let loweredAmount = 0.12;
+function applyLowered() {
+  bodyMesh.position.y = 0.72 - loweredAmount;
+  cabin.position.y = 1.28 - loweredAmount;
+  windFront.position.y = 1.28 - loweredAmount;
+  windBack.position.y = 1.28 - loweredAmount;
+  hl1.position.y = hl2.position.y = tl1.position.y = tl2.position.y = 0.75 - loweredAmount;
+  spoiler.position.y = -loweredAmount;
+}
+applyLowered();
+
+function setCarColor(hex) { bodyMat.color.setHex(hex); }
+function setLowered(val, btn) {
+  loweredAmount = val; applyLowered();
+  btn.parentElement.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+function toggleSpoiler() {
+  spoiler.visible = !spoiler.visible;
+  const b = document.getElementById('btn-spoiler');
+  b.textContent = spoiler.visible ? 'Spoiler: AÇIK' : 'Spoiler: KAPALI';
+  b.classList.toggle('active', spoiler.visible);
+}
+function toggleMod() {
+  const m = document.getElementById('mod-modal');
+  m.style.display = m.style.display === 'flex' ? 'none' : 'flex';
+}
+
+// Park Alanı & Engeller
+let level = 1, hits = 0, speed = 0, angle = Math.PI;
+let parkHold = 0, paused = false, lastWin = false;
+const obstacles = [];
+const parkZone = new THREE.Mesh(
+  new THREE.PlaneGeometry(3.2, 5.2),
+  new THREE.MeshBasicMaterial({ color: 0x40c057, transparent: true, opacity: 0.45 })
+);
+parkZone.rotation.x = -Math.PI / 2;
+parkZone.position.y = 0.03;
+scene.add(parkZone);
+
+function clearObstacles() {
+  obstacles.forEach(o => scene.remove(o));
+  obstacles.length = 0;
+}
+
+function addCone(x, z) {
+  const c = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.85, 8), new THREE.MeshStandardMaterial({ color: 0xf76707 }));
+  c.position.set(x, 0.42, z);
+  c.castShadow = true;
+  scene.add(c);
+  obstacles.push(c);
+}
+
+function addParkedCar(x, z, color) {
+  const c = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.3, 4.1), new THREE.MeshStandardMaterial({ color }));
+  c.position.set(x, 0.65, z);
+  c.castShadow = true;
+  scene.add(c);
+  obstacles.push(c);
+}
+
+function loadLevel(lvl) {
+  clearObstacles();
+  level = lvl; hits = 0; speed = 0; parkHold = 0; paused = false;
+  document.getElementById('lvl-num').textContent = lvl;
+  document.getElementById('hits').textContent = hits;
+  document.getElementById('end-modal').style.display = 'none';
+  document.getElementById('status-bar').style.display = 'none';
+
+  car.position.set(0, 0, 12);
+  angle = Math.PI; // -Z yönüne bakar
+
+  if (lvl === 1) {
+    parkZone.position.set(0, 0.03, -10);
+    addCone(-2.2, -7); addCone(2.2, -7);
+    addCone(-2.2, -13); addCone(2.2, -13);
+    addParkedCar(-4.8, -10, 0x868e96);
+    addParkedCar(4.8, -10, 0x1971c2);
+  } else {
+    parkZone.position.set(lvl % 2 === 0 ? 6 : -6, 0.03, -12);
+    addParkedCar(0, -4, 0x495057);
+    addParkedCar(parkZone.position.x - 4.2, -12, 0xe03131);
+    addParkedCar(parkZone.position.x + 4.2, -12, 0xf59f00);
+    addCone(-3, 2); addCone(3, 2);
+  }
+}
+
+function restartOrNext() {
+  if (lastWin) loadLevel(level + 1);
+  else loadLevel(level);
+}
+
+// Kontroller
+const input = { left: false, right: false, gas: false, brake: false };
+function bind(id, key) {
+  const el = document.getElementById(id);
+  const on = e => { e.preventDefault(); input[key] = true; };
+  const off = e => { e.preventDefault(); input[key] = false; };
+  el.addEventListener('touchstart', on, { passive: false });
+  el.addEventListener('touchend', off, { passive: false });
+  el.addEventListener('mousedown', on);
+  el.addEventListener('mouseup', off);
+  el.addEventListener('mouseleave', off);
+}
+bind('btn-left', 'left'); bind('btn-right', 'right');
+bind('btn-gas', 'gas'); bind('btn-brake', 'brake');
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const statusBar = document.getElementById('status-bar');
+let hitCooldown = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (paused) { renderer.render(scene, camera); return; }
+
+  // Gaz / Fren / Geri
+  if (input.gas) speed = Math.min(speed + 0.012, 0.24);
+  else if (input.brake) speed = Math.max(speed - 0.014, -0.14);
+  else speed *= 0.94;
+
+  // Direksiyon
+  if (Math.abs(speed) > 0.01) {
+    const dir = speed >= 0 ? 1 : -1;
+    if (input.left) angle += 0.036 * dir;
+    if (input.right) angle -= 0.036 * dir;
+  }
+
+  car.position.x += Math.sin(angle) * speed;
+  car.position.z += Math.cos(angle) * speed;
+  car.rotation.y = angle;
+
+  // Çarpışma Kontrolü
+  if (hitCooldown > 0) hitCooldown--;
+  for (let o of obstacles) {
+    if (Math.hypot(car.position.x - o.position.x, car.position.z - o.position.z) < 2.15 && hitCooldown === 0) {
+      hits++; hitCooldown = 40; speed = -speed * 0.6;
+      document.getElementById('hits').textContent = hits;
+      statusBar.textContent = '💥 Çarptın! Dikkatli ol.';
+      statusBar.style.display = 'block';
+      setTimeout(() => statusBar.style.display = 'none', 1200);
+      if (hits >= 3) {
+        paused = true; lastWin = false;
+        document.getElementById('end-title').textContent = 'ARABA HASAR ALDI! 💥';
+        document.getElementById('end-desc').textContent = '3 kez çarptın, tekrar dene.';
+        document.getElementById('end-btn').textContent = 'Tekrar Dene';
+        document.getElementById('end-modal').style.display = 'flex';
+      }
+    }
+  }
+
+  // Park Kontrolü
+  const dx = Math.abs(car.position.x - parkZone.position.x);
+  const dz = Math.abs(car.position.z - parkZone.position.z);
+  if (dx < 1.15 && dz < 1.4 && Math.abs(speed) < 0.04) {
+    parkHold++;
+    statusBar.textContent = `🅿️ Park ediliyor... %${Math.min(100, Math.floor((parkHold / 75) * 100))}`;
+    statusBar.style.display = 'block';
+    if (parkHold >= 75) {
+      paused = true; lastWin = true;
+      document.getElementById('end-title').textContent = 'PARK BAŞARILI! 🏆';
+      document.getElementById('end-desc').textContent = `Bölüm ${level} geçildi!`;
+      document.getElementById('end-btn').textContent = 'Sonraki Bölüm';
+      document.getElementById('end-modal').style.display = 'flex';
+    }
+  } else {
+    parkHold = 0;
+  }
+
+  // Takip Kamerası
+  const camX = car.position.x - Math.sin(angle) * 9.5;
+  const camZ = car.position.z - Math.cos(angle) * 9.5;
+  camera.position.x += (camX - camera.position.x) * 0.08;
+  camera.position.y += (6.5 - camera.position.y) * 0.08;
+  camera.position.z += (camZ - camera.position.z) * 0.08;
+  camera.lookAt(car.position.x, 0.8, car.position.z);
+
+  renderer.render(scene, camera);
+}
+
+loadLevel(1);
+animate();
+</script>
+</body>
+</html>
